@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from homeassistant.core import callback
 from homeassistant.helpers.entity import Entity
 
 from .const import DOMAIN
@@ -23,6 +24,7 @@ class LeisurePoolEntity(Entity):
             self._remove_listener()
             self._remove_listener = None
 
+    @callback
     def _handle_api_update(self) -> None:
         self.async_write_ha_state()
 
