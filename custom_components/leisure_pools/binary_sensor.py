@@ -3,6 +3,7 @@ from __future__ import annotations
 import time
 
 from homeassistant.components.binary_sensor import BinarySensorEntity
+from homeassistant.core import callback
 from homeassistant.helpers.event import async_call_later
 
 from .const import DOMAIN
@@ -113,6 +114,7 @@ class LeisurePoolBannerBinarySensor(LeisurePoolEntity, BinarySensorEntity):
         except (TypeError, ValueError):
             return None
 
+    @callback
     def _handle_api_update(self) -> None:
         previous_state = self.is_on
         self._refresh_seen_state()
@@ -135,6 +137,7 @@ class LeisurePoolBannerBinarySensor(LeisurePoolEntity, BinarySensorEntity):
 
         self._cancel_expiry = async_call_later(self.hass, remaining, self._expire_latched_state)
 
+    @callback
     def _expire_latched_state(self, _now) -> None:
         self._cancel_expiry = None
         if self._current_code == self._code:
