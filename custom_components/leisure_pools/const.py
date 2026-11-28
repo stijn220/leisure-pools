@@ -19,7 +19,21 @@ EXTRA_SUBSCRIBED_TAGS = (
     "nLichtKleur",
     "bColorChanging",
     "D160",
+    # Water temperature (RX probe) shown on the HMI home screen, scaled x0.1.
+    "D260",
+    # Actual circulation pump speed in percent, scaled x0.1.
+    "D614",
+    # Configurable manual pump speeds (percent, 5-100).
+    "nSnelheid1",
+    "nSnelheid2",
+    "nSnelheid3",
 )
+
+# Configurable pump speed presets. Values are percent (5-100), written
+# directly to the PLC with no scaling.
+PUMP_SPEED_TAGS = ("nSnelheid1", "nSnelheid2", "nSnelheid3")
+PUMP_SPEED_MIN = 5
+PUMP_SPEED_MAX = 100
 
 LIGHT_ENTITY_UNIQUE_ID = "pool_light"
 COVER_ENTITY_UNIQUE_ID = "pool_cover"
