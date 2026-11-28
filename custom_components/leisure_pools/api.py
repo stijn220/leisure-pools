@@ -296,6 +296,15 @@ class LeisurePoolAPI:
         await self.send_request("bUnlockCover.0", 0)
         return True
 
+    async def async_write_tag(self, tag_name: str, value: int) -> bool:
+        """Write a single integer value to a PLC tag.
+
+        The controller expects the ``<tag>.-1`` action form for a direct
+        (non-indexed) write, mirroring how the HMI web client writes values.
+        """
+        await self.send_request(f"{tag_name}.-1", int(value))
+        return True
+
     async def async_set_pump_mode(self, mode: str) -> bool:
         if mode == PUMP_MODE_AUTO:
             await self.send_request("nPompMode.-1", 2)

@@ -12,7 +12,7 @@ _LOGGER = logging.getLogger(__name__)
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
-PLATFORMS = ["light", "cover", "sensor", "binary_sensor", "switch", "button", "select"]
+PLATFORMS = ["light", "cover", "sensor", "binary_sensor", "switch", "button", "select", "number"]
 
 
 async def async_setup(hass: HomeAssistant, config: dict):
