@@ -4,8 +4,9 @@ from dataclasses import dataclass
 from typing import Any, Callable
 
 from homeassistant.components.sensor import SensorDeviceClass, SensorEntity, SensorEntityDescription, SensorStateClass
+from homeassistant.const import EntityCategory
 
-from .const import DOMAIN
+from .const import DOMAIN, HEAT_PUMP_PRESENT_TAG
 from .entity import LeisurePoolEntity
 from .messages import get_alarm_message, get_banner_message
 
@@ -65,6 +66,42 @@ SENSOR_DESCRIPTIONS = (
         icon="mdi:pump",
     ),
     LeisurePoolSensorDescription(
+        key="ph_dosing_minutes",
+        name="pH Dosing Minutes",
+        value_fn=lambda api: _coerce_int(api.get_tag_value("nDoseerTijdPH")),
+        native_unit_of_measurement="min",
+        state_class=SensorStateClass.TOTAL,
+        icon="mdi:ph",
+        entity_category=EntityCategory.DIAGNOSTIC,
+    ),
+    LeisurePoolSensorDescription(
+        key="redox_dosing_minutes",
+        name="Redox Dosing Minutes",
+        value_fn=lambda api: _coerce_int(api.get_tag_value("nDoseerTijdRX")),
+        native_unit_of_measurement="min",
+        state_class=SensorStateClass.TOTAL,
+        icon="mdi:test-tube",
+        entity_category=EntityCategory.DIAGNOSTIC,
+    ),
+    LeisurePoolSensorDescription(
+        key="ph_container_minutes",
+        name="pH Container Minutes",
+        value_fn=lambda api: _coerce_int(api.get_tag_value("nTijdVatPH")),
+        native_unit_of_measurement="min",
+        state_class=SensorStateClass.TOTAL,
+        icon="mdi:cup-water",
+        entity_category=EntityCategory.DIAGNOSTIC,
+    ),
+    LeisurePoolSensorDescription(
+        key="redox_container_minutes",
+        name="Redox Container Minutes",
+        value_fn=lambda api: _coerce_int(api.get_tag_value("nTijdVatRX")),
+        native_unit_of_measurement="min",
+        state_class=SensorStateClass.TOTAL,
+        icon="mdi:cup-water",
+        entity_category=EntityCategory.DIAGNOSTIC,
+    ),
+    LeisurePoolSensorDescription(
         key="pool_alarm_banner",
         name="Alarm Banner",
         value_fn=lambda api: get_alarm_message(_coerce_int(api.get_tag_value("nBannerAlarmen"))),
@@ -118,12 +155,65 @@ SENSOR_DESCRIPTIONS = (
 )
 
 
+_HEAT_PUMP_MODES = {0: "cooling", 1: "heating", 2: "auto"}
+
+
+def _heat_pump_mode(api) -> str | None:
+    code = _coerce_int(api.get_tag_value("D6912"))
+    return _HEAT_PUMP_MODES.get(code) if code is not None else None
+
+
+# Only created when the controller reports a heat pump fitted (M7600 == 1).
+HEAT_PUMP_SENSOR_DESCRIPTIONS = (
+    LeisurePoolSensorDescription(
+        key="heat_pump_temperature",
+        name="Heat Pump Temperature",
+        value_fn=lambda api: _scaled_value(api.get_tag_value("D6901"), 10),
+        native_unit_of_measurement="°C",
+        device_class=SensorDeviceClass.TEMPERATURE,
+        state_class=SensorStateClass.MEASUREMENT,
+        suggested_display_precision=1,
+        icon="mdi:heat-pump",
+    ),
+    LeisurePoolSensorDescription(
+        key="heat_pump_setpoint",
+        name="Heat Pump Setpoint",
+        value_fn=lambda api: _scaled_value(api.get_tag_value("D6900"), 10),
+        native_unit_of_measurement="°C",
+        device_class=SensorDeviceClass.TEMPERATURE,
+        suggested_display_precision=1,
+        icon="mdi:thermostat",
+    ),
+    LeisurePoolSensorDescription(
+        key="heat_pump_compressor",
+        name="Heat Pump Compressor",
+        value_fn=lambda api: _scaled_value(api.get_tag_value("D6903"), 10),
+        native_unit_of_measurement="%",
+        state_class=SensorStateClass.MEASUREMENT,
+        suggested_display_precision=0,
+        icon="mdi:heat-pump-outline",
+    ),
+    LeisurePoolSensorDescription(
+        key="heat_pump_mode",
+        name="Heat Pump Mode",
+        value_fn=_heat_pump_mode,
+        device_class=SensorDeviceClass.ENUM,
+        options=list(_HEAT_PUMP_MODES.values()),
+        icon="mdi:sun-snowflake-variant",
+    ),
+)
+
+
 async def async_setup_entry(hass, config_entry, async_add_entities):
     """Set up Leisure Pool sensors."""
     data = hass.data[DOMAIN][config_entry.entry_id]
     api = data["api"]
+    descriptions = list(SENSOR_DESCRIPTIONS)
+    # Heat pump sensors only exist when the controller reports one fitted.
+    if api.get_tag_bool(HEAT_PUMP_PRESENT_TAG):
+        descriptions.extend(HEAT_PUMP_SENSOR_DESCRIPTIONS)
     async_add_entities(
-        [LeisurePoolSensor(api=api, entry_id=config_entry.entry_id, description=description) for description in SENSOR_DESCRIPTIONS]
+        [LeisurePoolSensor(api=api, entry_id=config_entry.entry_id, description=description) for description in descriptions]
     )
 
 

@@ -6,7 +6,7 @@ from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.device_registry import async_get
 
 from .api import LeisurePoolAPI
-from .const import CONF_HOST, CONF_PASSWORD, CONF_USERNAME, DOMAIN
+from .const import CONF_HOST, CONF_PASSWORD, CONF_USERNAME, DOMAIN, EXTRA_SUBSCRIBED_TAGS
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -34,6 +34,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry):
         return False
 
     hass.data[DOMAIN][entry.entry_id] = {"api": api}
+
+    # Prime the tag cache with a direct read so presence flags (heat pump,
+    # jet pump, ...) and device info are known before platforms are set up,
+    # instead of waiting for the first SSE push. A failed read is not fatal.
+    await api.async_read_tags(EXTRA_SUBSCRIBED_TAGS)
 
     device_registry = async_get(hass)
     device_registry.async_get_or_create(

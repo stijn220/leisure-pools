@@ -27,6 +27,66 @@ EXTRA_SUBSCRIBED_TAGS = (
     "nSnelheid1",
     "nSnelheid2",
     "nSnelheid3",
+    # Pump programme settings (service screen): speed % and durations.
+    "nSnelheidBackwash",
+    "nTijdBackwash",
+    "nSnelheidVacuum",
+    "nTijdVacuum",
+    "nSnelheidNaspoelen",
+    "nTijdNaspoelen",
+    "nSkimmerSnelheid",
+    "nSkimmerTijd",
+    "D1544",
+    "D1543",
+    # Frost protection: temperature (x0.1 C) and pump speed %.
+    "D1556",
+    "D1557",
+    # Pump behaviour flags.
+    "D1563",
+    "bPompTijdensBewegingCover",
+    # Water chemistry setpoints and dosing.
+    "nPresetpH",
+    "nPresetCl",
+    "npHDoseringMode",
+    "nClDoseringMode",
+    "bChloorshock",
+    "bResetMeetkamerAlarmen",
+    "nPresetpHChloorshock",
+    "nPresetClChloorshock",
+    "nMaxTijdChloorshockpH",
+    "nMaxTijdChloorshockCl",
+    "nDoseerTijdPH",
+    "nDoseerTijdRX",
+    "nTijdVatPH",
+    "nTijdVatRX",
+    "nWarningMinWaardepH",
+    "nWarningMaxWaardepH",
+    "nAlarmMinWaardepH",
+    "nAlarmMaxWaardepH",
+    "nWarningMinWaardeCl",
+    "nWarningMaxWaardeCl",
+    "nAlarmMinWaardeCl",
+    "nAlarmMaxWaardeCl",
+    # Optional equipment presence flags and status.
+    "M7600",
+    "D6900",
+    "D6901",
+    "D6903",
+    "D6911",
+    "D6912",
+    "L20",
+    "bJetPompGekozen",
+    "bUVLampGekozen",
+    "bTuiverlichtingGekozen",
+    "nBesturingJetPomp",
+    "nBesturingUV",
+    "nBesturingTuinVerlichting",
+    # Device information.
+    "sVersiePLC",
+    "D5000",
+    "D5001",
+    "D5002",
+    "D5007",
 )
 
 # Configurable pump speed presets. Values are percent (5-100), written
@@ -34,6 +94,35 @@ EXTRA_SUBSCRIBED_TAGS = (
 PUMP_SPEED_TAGS = ("nSnelheid1", "nSnelheid2", "nSnelheid3")
 PUMP_SPEED_MIN = 5
 PUMP_SPEED_MAX = 100
+
+# Presence flags for optional equipment. Entities for these are only
+# created when the flag reads 1 on the controller.
+HEAT_PUMP_PRESENT_TAG = "M7600"
+JET_PUMP_PRESENT_TAG = "bJetPompGekozen"
+UV_LAMP_PRESENT_TAG = "bUVLampGekozen"
+GARDEN_LIGHT_PRESENT_TAG = "bTuiverlichtingGekozen"
+
+# Device information tags.
+PLC_VERSION_TAG = "sVersiePLC"
+SERIAL_NUMBER_TAGS = ("D5000", "D5001", "D5002", "D5007")
+
+# Dosing modes. Values are what the HMI writes for each button; the
+# redox "-1" option (bypass flow sensor) is deliberately not exposed.
+DOSING_MODE_MANUAL = "manual"
+DOSING_MODE_LP = "lp_mode"
+DOSING_MODE_PROGRAM = "program"
+DOSING_MODE_OFF_WINTER = "off_winter"
+
+PH_DOSING_MODE_MAP = {
+    DOSING_MODE_MANUAL: 1,
+    DOSING_MODE_LP: 2,
+    DOSING_MODE_OFF_WINTER: -1,
+}
+REDOX_DOSING_MODE_MAP = {
+    DOSING_MODE_MANUAL: 1,
+    DOSING_MODE_LP: 2,
+    DOSING_MODE_PROGRAM: 3,
+}
 
 LIGHT_ENTITY_UNIQUE_ID = "pool_light"
 COVER_ENTITY_UNIQUE_ID = "pool_cover"
