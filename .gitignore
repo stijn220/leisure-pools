@@ -172,3 +172,6 @@ pyrightconfig.json
 
 # Dev probe output
 tools/output/
+
+# Lokale planning/onderzoek, niet publiceren
+docs/ROADMAP.md
