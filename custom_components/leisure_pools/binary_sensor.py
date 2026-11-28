@@ -6,7 +6,13 @@ from homeassistant.components.binary_sensor import BinarySensorEntity
 from homeassistant.core import callback
 from homeassistant.helpers.event import async_call_later
 
-from .const import DOMAIN
+from .const import (
+    DOMAIN,
+    GARDEN_LIGHT_PRESENT_TAG,
+    HEAT_PUMP_PRESENT_TAG,
+    JET_PUMP_PRESENT_TAG,
+    UV_LAMP_PRESENT_TAG,
+)
 from .entity import LeisurePoolEntity
 from .messages import ALARM_MESSAGES_NL, BANNER_MESSAGES_NL
 
@@ -50,7 +56,43 @@ async def async_setup_entry(hass, config_entry, async_add_entities):
             )
         )
 
+    # Optional equipment: only create the status sensor when the controller
+    # reports that piece of equipment as fitted/selected.
+    for present_tag, key, name, status_tag, icon in (
+        (JET_PUMP_PRESENT_TAG, "jet_pump", "Jet Pump", "nBesturingJetPomp", "mdi:fountain"),
+        (UV_LAMP_PRESENT_TAG, "uv_lamp", "UV Lamp", "nBesturingUV", "mdi:lightbulb-on-outline"),
+        (GARDEN_LIGHT_PRESENT_TAG, "garden_lighting", "Garden Lighting", "nBesturingTuinVerlichting", "mdi:outdoor-lamp"),
+        (HEAT_PUMP_PRESENT_TAG, "heat_pump", "Heat Pump", "D6911", "mdi:heat-pump"),
+        (HEAT_PUMP_PRESENT_TAG, "heat_pump_eco_mode", "Heat Pump ECO Mode", "L20", "mdi:leaf"),
+    ):
+        if api.get_tag_bool(present_tag):
+            entities.append(
+                LeisurePoolTagBinarySensor(
+                    api=api,
+                    entry_id=config_entry.entry_id,
+                    key=key,
+                    name=name,
+                    tag_name=status_tag,
+                    icon=icon,
+                )
+            )
+
     async_add_entities(entities)
+
+
+class LeisurePoolTagBinarySensor(LeisurePoolEntity, BinarySensorEntity):
+    """Read-only on/off state of a single PLC tag."""
+
+    def __init__(self, api, entry_id: str, key: str, name: str, tag_name: str, icon: str) -> None:
+        super().__init__(api, entry_id)
+        self._tag_name = tag_name
+        self._attr_unique_id = f"{entry_id}_pool_{key}"
+        self._attr_name = name
+        self._attr_icon = icon
+
+    @property
+    def is_on(self) -> bool | None:
+        return self._api.get_tag_bool(self._tag_name)
 
 
 class LeisurePoolBannerBinarySensor(LeisurePoolEntity, BinarySensorEntity):

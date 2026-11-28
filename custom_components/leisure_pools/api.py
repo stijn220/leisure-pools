@@ -297,13 +297,74 @@ class LeisurePoolAPI:
         return True
 
     async def async_write_tag(self, tag_name: str, value: int) -> bool:
-        """Write a single integer value to a PLC tag.
+        """Write a single integer value to a word (numeric) PLC tag.
 
         The controller expects the ``<tag>.-1`` action form for a direct
         (non-indexed) write, mirroring how the HMI web client writes values.
+        After writing, the tag is read back so entity state updates at once
+        instead of waiting for the next SSE push.
         """
         await self.send_request(f"{tag_name}.-1", int(value))
+        await self.async_read_tags([tag_name])
         return True
+
+    async def async_write_bool(self, tag_name: str, value: bool) -> bool:
+        """Write a boolean PLC tag using the ``<tag>.0`` form the HMI uses."""
+        await self.send_request(f"{tag_name}.0", 1 if value else 0)
+        await self.async_read_tags([tag_name])
+        return True
+
+    async def async_pulse_bool(self, tag_name: str) -> bool:
+        """Momentarily set a boolean tag (1 then 0), like an HMI push button."""
+        await self.send_request(f"{tag_name}.0", 1)
+        await self.send_request(f"{tag_name}.0", 0)
+        return True
+
+    async def async_read_tags(self, tag_names: list[str] | tuple[str, ...]) -> dict[str, Any]:
+        """Read tag values directly via ``/cgi/readTags.json``.
+
+        This is a synchronous request that does not depend on the SSE
+        stream. Values are merged into the local cache and listeners are
+        notified when anything changed. Returns ``{tag: value}`` for tags
+        that answered ``S_OK``. Failures are logged and return ``{}`` so a
+        read never breaks setup or an entity action.
+        """
+        if not tag_names:
+            return {}
+        params: dict[str, Any] = {"n": len(tag_names)}
+        for index, tag_name in enumerate(tag_names, start=1):
+            params[f"t{index}"] = tag_name
+        try:
+            text = await self._request_text("GET", f"{self._base_url}/cgi/readTags.json", params=params)
+            payload = json.loads(text)
+        except Exception:  # noqa: BLE001 - never let a read break callers
+            _LOGGER.debug("readTags failed for %s", tag_names, exc_info=True)
+            return {}
+
+        result: dict[str, Any] = {}
+        changed = False
+        for item in payload.get("tgs", []):
+            name = item.get("name")
+            if not name or item.get("code") != "S_OK":
+                continue
+            value = item.get("value")
+            result[name] = value
+            if self._tag_values.get(name) != value:
+                self._tag_values[name] = value
+                changed = True
+        if changed:
+            self._notify_listeners()
+        return result
+
+    def get_tag_bool(self, tag_name: str) -> bool | None:
+        """Return a tag as bool, or None when unknown."""
+        value = self._tag_values.get(tag_name)
+        if value in (None, ""):
+            return None
+        try:
+            return int(float(value)) != 0
+        except (TypeError, ValueError):
+            return None
 
     async def async_set_pump_mode(self, mode: str) -> bool:
         if mode == PUMP_MODE_AUTO:

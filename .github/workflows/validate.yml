@@ -25,3 +25,37 @@ jobs:
       - uses: actions/checkout@v4
       - name: Hassfest validation
         uses: home-assistant/actions/hassfest@master
+
+  import-smoke:
+    # Imports every platform module against a real Home Assistant install.
+    # Catches NameError/ImportError at module level (like issue #1), which
+    # neither hassfest nor the HACS action detect.
+    name: Import smoke test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Install Home Assistant
+        run: pip install --quiet homeassistant
+      - name: Import all platforms
+        run: |
+          python - <<'EOF'
+          import importlib, sys
+          sys.path.insert(0, ".")
+          platforms = ["__init__", "api", "const", "entity", "messages", "config_flow",
+                       "light", "cover", "sensor", "binary_sensor", "switch", "button",
+                       "select", "number"]
+          failed = []
+          for name in platforms:
+              mod = "custom_components.leisure_pools" + ("" if name == "__init__" else f".{name}")
+              try:
+                  importlib.import_module(mod)
+                  print(f"ok   {mod}")
+              except Exception as exc:
+                  failed.append((mod, exc))
+                  print(f"FAIL {mod}: {exc!r}")
+          if failed:
+              sys.exit(1)
+          EOF
