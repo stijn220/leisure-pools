@@ -1,0 +1,114 @@
+set_pump_schedule:
+  name: Set pump schedule
+  description: >-
+    Sets the circulation pump week schedule for the chosen days and hour range.
+    Every hour block is off, speed 1, speed 2 or speed 3. The end hour is
+    inclusive (block 23 = 23:00-23:59); an end hour before the start hour runs
+    past midnight into the next day. The controller applies the change within
+    seconds.
+  fields:
+    days:
+      name: Days
+      description: Weekdays to change.
+      required: true
+      example: '["monday", "tuesday"]'
+      selector:
+        select:
+          multiple: true
+          options:
+            - label: Monday
+              value: monday
+            - label: Tuesday
+              value: tuesday
+            - label: Wednesday
+              value: wednesday
+            - label: Thursday
+              value: thursday
+            - label: Friday
+              value: friday
+            - label: Saturday
+              value: saturday
+            - label: Sunday
+              value: sunday
+    start_hour:
+      name: Start hour
+      description: First hour block to change (0-23).
+      required: true
+      example: 8
+      selector:
+        number:
+          min: 0
+          max: 23
+          mode: box
+    end_hour:
+      name: End hour
+      description: Last hour block to change, inclusive (0-23).
+      required: true
+      example: 10
+      selector:
+        number:
+          min: 0
+          max: 23
+          mode: box
+    speed:
+      name: Speed
+      description: Pump speed for those blocks.
+      required: true
+      example: speed 2
+      selector:
+        select:
+          options:
+            - uit
+            - speed 1
+            - speed 2
+            - speed 3
+    config_entry_id:
+      name: Controller
+      description: Only needed when more than one Leisure Pools controller is set up.
+      required: false
+      selector:
+        config_entry:
+          integration: leisure_pools
+
+set_pump_schedule_day:
+  name: Set pump schedule day
+  description: Replaces all 24 hour blocks of one weekday at once.
+  fields:
+    day:
+      name: Day
+      description: Weekday to replace.
+      required: true
+      example: monday
+      selector:
+        select:
+          options:
+            - label: Monday
+              value: monday
+            - label: Tuesday
+              value: tuesday
+            - label: Wednesday
+              value: wednesday
+            - label: Thursday
+              value: thursday
+            - label: Friday
+              value: friday
+            - label: Saturday
+              value: saturday
+            - label: Sunday
+              value: sunday
+    speeds:
+      name: Speeds
+      description: >-
+        24 values, one per hour block from 00:00 to 23:00. Each is uit,
+        speed 1, speed 2, speed 3 or the number 0-3.
+      required: true
+      example: '[0, 3, 0, 0, 3, 0, 0, 3, 0, 0, 0, 3, 0, 0, 0, 0, 3, 0, 0, 0, 0, 3, 0, 0]'
+      selector:
+        object:
+    config_entry_id:
+      name: Controller
+      description: Only needed when more than one Leisure Pools controller is set up.
+      required: false
+      selector:
+        config_entry:
+          integration: leisure_pools

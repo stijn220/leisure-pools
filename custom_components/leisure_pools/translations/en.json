@@ -1,19 +1,64 @@
 {
     "title": "Leisure Pool",
-        "config": {
-            "step": {
-                "user": {
-                    "data": {
-                        "host": "Host",
-                        "username": "Username",
-                        "password": "Password"
-                    },
-                    "description": "Connect to your Leisure Pool system."
-                }
-            },
-            "error": {
-                "login_failed": "Unable to connect. Please check your credentials."
+    "config": {
+        "step": {
+            "user": {
+                "data": {
+                    "host": "Host",
+                    "username": "Username",
+                    "password": "Password"
+                },
+                "description": "Connect to your Leisure Pool system."
             }
-        }    
+        },
+        "error": {
+            "login_failed": "Unable to connect. Please check your credentials."
+        }
+    },
+    "services": {
+        "set_pump_schedule": {
+            "name": "Set pump schedule",
+            "description": "Sets the circulation pump week schedule for the chosen days and hour range. The end hour is inclusive (block 23 = 23:00-23:59); an end hour before the start hour runs past midnight into the next day. The controller applies the change within seconds.",
+            "fields": {
+                "days": {
+                    "name": "Days",
+                    "description": "Weekdays to change."
+                },
+                "start_hour": {
+                    "name": "Start hour",
+                    "description": "First hour block to change (0-23)."
+                },
+                "end_hour": {
+                    "name": "End hour",
+                    "description": "Last hour block to change, inclusive (0-23)."
+                },
+                "speed": {
+                    "name": "Speed",
+                    "description": "Pump speed for those blocks: uit, speed 1, speed 2 or speed 3."
+                },
+                "config_entry_id": {
+                    "name": "Controller",
+                    "description": "Only needed when more than one Leisure Pools controller is set up."
+                }
+            }
+        },
+        "set_pump_schedule_day": {
+            "name": "Set pump schedule day",
+            "description": "Replaces all 24 hour blocks of one weekday at once.",
+            "fields": {
+                "day": {
+                    "name": "Day",
+                    "description": "Weekday to replace."
+                },
+                "speeds": {
+                    "name": "Speeds",
+                    "description": "24 values, one per hour block from 00:00 to 23:00. Each is uit, speed 1, speed 2, speed 3 or the number 0-3."
+                },
+                "config_entry_id": {
+                    "name": "Controller",
+                    "description": "Only needed when more than one Leisure Pools controller is set up."
+                }
+            }
+        }
+    }
 }
-  
