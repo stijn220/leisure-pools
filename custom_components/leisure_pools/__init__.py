@@ -7,6 +7,7 @@ from homeassistant.helpers.device_registry import async_get
 
 from .api import LeisurePoolAPI
 from .const import CONF_HOST, CONF_PASSWORD, CONF_USERNAME, DOMAIN, EXTRA_SUBSCRIBED_TAGS
+from .services import async_setup_services
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -18,6 +19,7 @@ PLATFORMS = ["light", "cover", "sensor", "binary_sensor", "switch", "button", "s
 async def async_setup(hass: HomeAssistant, config: dict):
     """Set up the Leisure Pool integration."""
     hass.data.setdefault(DOMAIN, {})
+    async_setup_services(hass)
     return True
 
 

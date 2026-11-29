@@ -14,5 +14,51 @@
         "error": {
             "login_failed": "Kan geen verbinding maken. Controleer je inloggegevens."
         }
-    }    
+    },
+    "services": {
+        "set_pump_schedule": {
+            "name": "Pompschema instellen",
+            "description": "Stelt het weekschema van de circulatiepomp in voor de gekozen dagen en uren. Het einduur telt mee (blok 23 = 23:00-23:59); een einduur voor het beginuur loopt door tot na middernacht, op de volgende dag. De controller past de wijziging binnen enkele seconden toe.",
+            "fields": {
+                "days": {
+                    "name": "Dagen",
+                    "description": "Weekdagen die je wilt wijzigen."
+                },
+                "start_hour": {
+                    "name": "Beginuur",
+                    "description": "Eerste uurblok dat je wijzigt (0-23)."
+                },
+                "end_hour": {
+                    "name": "Einduur",
+                    "description": "Laatste uurblok dat je wijzigt, inclusief (0-23)."
+                },
+                "speed": {
+                    "name": "Stand",
+                    "description": "Pompstand voor die blokken: uit, speed 1, speed 2 of speed 3."
+                },
+                "config_entry_id": {
+                    "name": "Controller",
+                    "description": "Alleen nodig als er meer dan een Leisure Pools-controller is ingesteld."
+                }
+            }
+        },
+        "set_pump_schedule_day": {
+            "name": "Pompschema voor een dag instellen",
+            "description": "Vervangt alle 24 uurblokken van een weekdag in een keer.",
+            "fields": {
+                "day": {
+                    "name": "Dag",
+                    "description": "Weekdag die je vervangt."
+                },
+                "speeds": {
+                    "name": "Standen",
+                    "description": "24 waarden, een per uurblok van 00:00 tot 23:00. Elk is uit, speed 1, speed 2, speed 3 of het getal 0-3."
+                },
+                "config_entry_id": {
+                    "name": "Controller",
+                    "description": "Alleen nodig als er meer dan een Leisure Pools-controller is ingesteld."
+                }
+            }
+        }
+    }
 }

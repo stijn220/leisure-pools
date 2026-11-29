@@ -1,0 +1,23 @@
+# Week schedule of the circulation pump, drawn from the attributes of
+# sensor.pool_scheduled_pump_speed in the colours the HMI time table uses:
+#   ⬜ off   🟩 speed 1   🟧 speed 2   🟪 speed 3
+# ▶ marks the controller's current weekday, ▲ its current hour (PLC clock).
+# Change the schedule with the leisure_pools.set_pump_schedule service.
+type: markdown
+title: Pump schedule
+content: |-
+  {%- set s = 'sensor.pool_scheduled_pump_speed' -%}
+  {%- set icons = ['⬜', '🟩', '🟧', '🟪'] -%}
+  {%- set days = [('monday', 'Ma'), ('tuesday', 'Di'), ('wednesday', 'Wo'), ('thursday', 'Do'), ('friday', 'Vr'), ('saturday', 'Za'), ('sunday', 'Zo')] -%}
+  {%- set now_day = state_attr(s, 'plc_weekday') -%}
+  {%- set now_hour = state_attr(s, 'plc_hour') | int(-1) -%}
+  Now **{{ states(s) }}** · controller time {{ state_attr(s, 'plc_weekday') }} {{ '%02d:00' % now_hour if now_hour >= 0 else '?' }} · next **{{ state_attr(s, 'next_speed') }}** at {{ state_attr(s, 'next_change') }}
+
+  | | {% for h in range(24) %}{{ h }} | {% endfor %}
+  |:-:|{% for h in range(24) %}:-:|{% endfor %}
+  {% for key, label in days -%}
+  | {{ '▶' if key == now_day else '' }} **{{ label }}** | {% for v in (state_attr(s, key) or []) %}{{ icons[v] if v in [0, 1, 2, 3] else '❔' }} | {% endfor %}
+  {% endfor -%}
+  | | {% for h in range(24) %}{{ '▲' if h == now_hour else '' }} | {% endfor %}
+
+  ⬜ off · 🟩 speed 1 · 🟧 speed 2 · 🟪 speed 3

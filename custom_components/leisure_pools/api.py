@@ -3,18 +3,25 @@ import json
 import logging
 import time
 from contextlib import suppress
-from typing import Any, Callable
+from typing import Any, Callable, Iterable
 from urllib.parse import quote
 
 import aiohttp
 
 from .const import (
     BASE_URL,
+    COVER_CLOSED_MAX_POSITION,
     DEFAULT_MIN_PERIOD,
     EXTRA_SUBSCRIBED_TAGS,
     FORCE_LOGIN_QUERY,
     GROUP_SUBSCRIPTION_CHUNK_SIZE,
+    LIGHT_COLOR_CHANGING_TAG,
+    LIGHT_OFF_WHEN_COVER_CLOSED_TAG,
+    LIGHT_STATE_TAGS,
     LOGIN_URL,
+    PLC_HOUR_TAG,
+    PLC_MINUTE_TAG,
+    PLC_WEEKDAY_TAG,
     PROJECT_CONFIG_PATH,
     PROJECT_PROPERTY,
     PUMP_MODE_AUTO,
@@ -25,7 +32,11 @@ from .const import (
     PUMP_MODE_SPEED_2,
     PUMP_MODE_SPEED_3,
     PUMP_MODE_VACUUM,
+    READ_TAGS_CHUNK_SIZE,
+    SCHEDULE_DAY_TAGS,
     SSE_PATH,
+    TAG_SUBSCRIPTION_CHUNK_SIZE,
+    WRITE_TAGS_CHUNK_SIZE,
     WRITE_TAGS_URL,
 )
 
@@ -269,16 +280,21 @@ class LeisurePoolAPI:
     async def turn_light_on(self) -> bool:
         await self.send_request("bLightsON.0", 1)
         await self.send_request("bLightsON.0", 0)
+        await self.async_read_tags(LIGHT_STATE_TAGS)
         return True
 
     async def cycle_light_color(self) -> bool:
         await self.send_request("bLightsON.0", 1)
         await asyncio.sleep(1)
         await self.send_request("bLightsON.0", 0)
+        await self.async_read_tags(LIGHT_STATE_TAGS)
         return True
 
     async def turn_light_off(self) -> bool:
         await self.send_request("nLichtKleur.-1", 0)
+        # Read back at once: the SSE push can be a second away and a
+        # turn_on that follows immediately must not see a stale "on".
+        await self.async_read_tags(LIGHT_STATE_TAGS)
         return True
 
     async def open_cover(self) -> bool:
@@ -320,6 +336,37 @@ class LeisurePoolAPI:
         await self.send_request(f"{tag_name}.0", 0)
         return True
 
+    async def async_write_tags(self, values: dict[str, int]) -> None:
+        """Write several word tags, a batch per request, and verify every answer.
+
+        The controller accepts ``n=<k>&t1=..&v1=..&t2=..&v2=..`` and answers
+        with a result code per tag. Anything other than ``S_OK`` raises, so a
+        caller can report a partial write instead of silently carrying on.
+        The written tags are read back afterwards so entity state is fresh.
+        """
+        items = list(values.items())
+        for start in range(0, len(items), WRITE_TAGS_CHUNK_SIZE):
+            chunk = items[start : start + WRITE_TAGS_CHUNK_SIZE]
+            params: dict[str, Any] = {"n": len(chunk)}
+            for index, (tag_name, value) in enumerate(chunk, start=1):
+                params[f"t{index}"] = f"{tag_name}.-1"
+                params[f"v{index}"] = int(value)
+            params["nocache"] = int(time.time() * 1000)
+            text = await self._request_text("GET", WRITE_TAGS_URL.format(host=self._host), params=params)
+            try:
+                payload = json.loads(text)
+            except json.JSONDecodeError as exc:
+                raise RuntimeError(f"Unexpected writeTags answer: {text[:200]!r}") from exc
+            answers = {item.get("name"): item.get("code") for item in payload.get("tgs", []) if item.get("name")}
+            failed = [
+                f"{tag_name}: {answers.get(tag_name, 'no answer')}"
+                for tag_name, _ in chunk
+                if answers.get(tag_name) != "S_OK"
+            ]
+            if failed:
+                raise RuntimeError("Controller refused write of " + ", ".join(failed))
+        await self.async_read_tags(list(values))
+
     async def async_read_tags(self, tag_names: list[str] | tuple[str, ...]) -> dict[str, Any]:
         """Read tag values directly via ``/cgi/readTags.json``.
 
@@ -329,29 +376,35 @@ class LeisurePoolAPI:
         that answered ``S_OK``. Failures are logged and return ``{}`` so a
         read never breaks setup or an entity action.
         """
-        if not tag_names:
-            return {}
-        params: dict[str, Any] = {"n": len(tag_names)}
-        for index, tag_name in enumerate(tag_names, start=1):
-            params[f"t{index}"] = tag_name
-        try:
-            text = await self._request_text("GET", f"{self._base_url}/cgi/readTags.json", params=params)
-            payload = json.loads(text)
-        except Exception:  # noqa: BLE001 - never let a read break callers
-            _LOGGER.debug("readTags failed for %s", tag_names, exc_info=True)
+        names = list(tag_names)
+        if not names:
             return {}
 
         result: dict[str, Any] = {}
         changed = False
-        for item in payload.get("tgs", []):
-            name = item.get("name")
-            if not name or item.get("code") != "S_OK":
+        # Large reads (the 168-tag week schedule) are split so the request
+        # URL stays short enough for the controller's web server.
+        for start in range(0, len(names), READ_TAGS_CHUNK_SIZE):
+            chunk = names[start : start + READ_TAGS_CHUNK_SIZE]
+            params: dict[str, Any] = {"n": len(chunk)}
+            for index, tag_name in enumerate(chunk, start=1):
+                params[f"t{index}"] = tag_name
+            try:
+                text = await self._request_text("GET", f"{self._base_url}/cgi/readTags.json", params=params)
+                payload = json.loads(text)
+            except Exception:  # noqa: BLE001 - never let a read break callers
+                _LOGGER.debug("readTags failed for %s", chunk, exc_info=True)
                 continue
-            value = item.get("value")
-            result[name] = value
-            if self._tag_values.get(name) != value:
-                self._tag_values[name] = value
-                changed = True
+
+            for item in payload.get("tgs", []):
+                name = item.get("name")
+                if not name or item.get("code") != "S_OK":
+                    continue
+                value = item.get("value")
+                result[name] = value
+                if self._tag_values.get(name) != value:
+                    self._tag_values[name] = value
+                    changed = True
         if changed:
             self._notify_listeners()
         return result
@@ -416,6 +469,24 @@ class LeisurePoolAPI:
             return None
         return bool(changing) or (color not in (None, "", 0, "0"))
 
+    def is_light_color_changing(self) -> bool | None:
+        return self.get_tag_bool(LIGHT_COLOR_CHANGING_TAG)
+
+    def is_light_blocked_by_cover(self) -> bool | None:
+        """True when the PLC refuses to switch the light on because the cover is closed.
+
+        That is the case when the service option "Verlichting uit bij cover
+        toe" is enabled and the cover is closed; the HMI button then does
+        nothing either (verified live).
+        """
+        off_when_closed = self.get_tag_bool(LIGHT_OFF_WHEN_COVER_CLOSED_TAG)
+        position = self.get_cover_position()
+        if off_when_closed is None or position is None:
+            # Unknown position: do not guess from the lock state, that would
+            # refuse the light for an open but locked cover.
+            return None
+        return off_when_closed and position <= COVER_CLOSED_MAX_POSITION
+
     def get_cover_position(self) -> int | None:
         # Controller reports 0 when the cover is fully retracted (pool open) and
         # 100 when it is fully extended (pool closed). Home Assistant expects
@@ -435,7 +506,7 @@ class LeisurePoolAPI:
     def is_cover_closed(self) -> bool | None:
         position = self.get_cover_position()
         if position is not None:
-            return position <= 5
+            return position <= COVER_CLOSED_MAX_POSITION
         unlocked = self.get_tag_value("bCoverUnlocked")
         if unlocked is None:
             return None
@@ -500,6 +571,99 @@ class LeisurePoolAPI:
         if current is None or current != unlocked:
             await self.pulse_cover_unlock()
         return True
+
+    # --- Week schedule of the circulation pump ------------------------------
+
+    def get_schedule(self) -> list[list[int | None]]:
+        """Return the schedule as ``[plc_weekday][hour]`` with 0 = off, 1-3 = speed.
+
+        Weekday 0 is Sunday, like the PLC clock tag. ``None`` marks an hour
+        block the controller has not reported yet.
+        """
+        schedule: list[list[int | None]] = []
+        for day in SCHEDULE_DAY_TAGS:
+            row: list[int | None] = []
+            for hour in range(24):
+                value = self._tag_values.get(f"{day}{hour}")
+                if value in (None, ""):
+                    row.append(None)
+                    continue
+                try:
+                    row.append(int(float(value)))
+                except (TypeError, ValueError):
+                    row.append(None)
+            schedule.append(row)
+        return schedule
+
+    def get_plc_clock(self) -> tuple[int, int, int] | None:
+        """Return ``(weekday, hour, minute)`` of the controller clock, weekday 0 = Sunday."""
+        try:
+            weekday = int(float(self._tag_values.get(PLC_WEEKDAY_TAG)))
+            hour = int(float(self._tag_values.get(PLC_HOUR_TAG)))
+            minute = int(float(self._tag_values.get(PLC_MINUTE_TAG) or 0))
+        except (TypeError, ValueError):
+            return None
+        if not (0 <= weekday <= 6 and 0 <= hour <= 23):
+            return None
+        return weekday, hour, max(0, min(59, minute))
+
+    def get_scheduled_speed_value(self) -> int | None:
+        """Schedule value (0-3) for the controller's current weekday and hour."""
+        clock = self.get_plc_clock()
+        if clock is None:
+            return None
+        weekday, hour, _ = clock
+        return self.get_schedule()[weekday][hour]
+
+    def get_next_schedule_change(self) -> tuple[int, int, int] | None:
+        """Return ``(weekday, hour, value)`` of the next hour block with another speed."""
+        clock = self.get_plc_clock()
+        if clock is None:
+            return None
+        schedule = self.get_schedule()
+        weekday, hour, _ = clock
+        current = schedule[weekday][hour]
+        if current is None:
+            return None
+        start = weekday * 24 + hour
+        for offset in range(1, 7 * 24):
+            index = (start + offset) % (7 * 24)
+            value = schedule[index // 24][index % 24]
+            if value is not None and value != current:
+                return index // 24, index % 24, value
+        return None
+
+    @staticmethod
+    def schedule_blocks(weekday: int, start_hour: int, end_hour: int) -> list[tuple[int, int]]:
+        """Inclusive ``(weekday, hour)`` blocks from start to end on the given PLC weekday.
+
+        When the end hour lies before the start hour the range runs past
+        midnight: start..23 on ``weekday`` and 0..end on the following day.
+        """
+        if end_hour >= start_hour:
+            return [(weekday, hour) for hour in range(start_hour, end_hour + 1)]
+        next_day = (weekday + 1) % 7
+        return [(weekday, hour) for hour in range(start_hour, 24)] + [(next_day, hour) for hour in range(0, end_hour + 1)]
+
+    async def async_set_schedule(self, weekdays: Iterable[int], start_hour: int, end_hour: int, value: int) -> None:
+        """Set the hour range to ``value`` on each PLC weekday (0 = Sunday).
+
+        A range past midnight continues on the next weekday, so Friday
+        22 -> 2 covers Friday 22:00-23:59 and Saturday 00:00-02:59.
+        """
+        values = {
+            f"{SCHEDULE_DAY_TAGS[day]}{hour}": int(value)
+            for weekday in weekdays
+            for day, hour in self.schedule_blocks(weekday, start_hour, end_hour)
+        }
+        await self.async_write_tags(values)
+
+    async def async_set_schedule_day(self, weekday: int, values: Iterable[int]) -> None:
+        """Replace all 24 hour blocks of one PLC weekday (0 = Sunday)."""
+        day_values = [int(value) for value in values]
+        if len(day_values) != 24:
+            raise ValueError("A day schedule needs exactly 24 values")
+        await self.async_write_tags({f"{SCHEDULE_DAY_TAGS[weekday]}{hour}": value for hour, value in enumerate(day_values)})
 
     async def _sse_loop(self) -> None:
         retry_delay = 5
@@ -604,9 +768,12 @@ class LeisurePoolAPI:
             for tag_name in group_conf.get("tgs", {})
         }
         extra_tags = [tag for tag in EXTRA_SUBSCRIBED_TAGS if tag not in subscribed_group_tags]
-        if extra_tags:
-            parts = [f"nt={len(extra_tags)}"]
-            for item_index, tag_name in enumerate(extra_tags):
+        # Several ``nt=`` commands add up on the controller side; keep each
+        # one short so the request URL stays small.
+        for start in range(0, len(extra_tags), TAG_SUBSCRIPTION_CHUNK_SIZE):
+            chunk = extra_tags[start : start + TAG_SUBSCRIPTION_CHUNK_SIZE]
+            parts = [f"nt={len(chunk)}"]
+            for item_index, tag_name in enumerate(chunk):
                 parts.append(f"t{item_index}={quote(tag_name, safe='')}")
             commands.append("&".join(parts))
 

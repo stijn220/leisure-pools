@@ -6,7 +6,15 @@ from typing import Any, Callable
 from homeassistant.components.sensor import SensorDeviceClass, SensorEntity, SensorEntityDescription, SensorStateClass
 from homeassistant.const import EntityCategory
 
-from .const import DOMAIN, HEAT_PUMP_PRESENT_TAG
+from .const import (
+    DOMAIN,
+    HEAT_PUMP_PRESENT_TAG,
+    LIGHT_TYPE_TAG,
+    LIGHT_TYPES,
+    SCHEDULE_DAY_KEYS,
+    SCHEDULE_SPEED_OPTIONS,
+    SCHEDULE_VALUE_TO_SPEED,
+)
 from .entity import LeisurePoolEntity
 from .messages import get_alarm_message, get_banner_message
 
@@ -130,6 +138,15 @@ SENSOR_DESCRIPTIONS = (
         icon="mdi:palette",
     ),
     LeisurePoolSensorDescription(
+        key="light_type",
+        name="Light Type",
+        value_fn=lambda api: _light_type(api),
+        device_class=SensorDeviceClass.ENUM,
+        options=list(LIGHT_TYPES.values()),
+        icon="mdi:lightbulb-group-outline",
+        entity_category=EntityCategory.DIAGNOSTIC,
+    ),
+    LeisurePoolSensorDescription(
         key="cover_state",
         name="Cover State",
         value_fn=lambda api: api.get_cover_status(),
@@ -153,6 +170,12 @@ SENSOR_DESCRIPTIONS = (
         icon="mdi:lock-open-variant",
     ),
 )
+
+
+def _light_type(api) -> str | None:
+    """Lamp type selected on the service screen (RGB 24 V, LED with transformer, old LED)."""
+    code = _coerce_int(api.get_tag_value(LIGHT_TYPE_TAG))
+    return LIGHT_TYPES.get(code) if code is not None else None
 
 
 _HEAT_PUMP_MODES = {0: "cooling", 1: "heating", 2: "auto"}
@@ -212,9 +235,11 @@ async def async_setup_entry(hass, config_entry, async_add_entities):
     # Heat pump sensors only exist when the controller reports one fitted.
     if api.get_tag_bool(HEAT_PUMP_PRESENT_TAG):
         descriptions.extend(HEAT_PUMP_SENSOR_DESCRIPTIONS)
-    async_add_entities(
-        [LeisurePoolSensor(api=api, entry_id=config_entry.entry_id, description=description) for description in descriptions]
-    )
+    entities: list[SensorEntity] = [
+        LeisurePoolSensor(api=api, entry_id=config_entry.entry_id, description=description) for description in descriptions
+    ]
+    entities.append(PoolScheduledPumpSpeedSensor(api=api, entry_id=config_entry.entry_id))
+    async_add_entities(entities)
 
 
 class LeisurePoolSensor(LeisurePoolEntity, SensorEntity):
@@ -243,6 +268,54 @@ class LeisurePoolSensor(LeisurePoolEntity, SensorEntity):
             return None
 
         return {"code": code}
+
+
+class PoolScheduledPumpSpeedSensor(LeisurePoolEntity, SensorEntity):
+    """Pump speed the week schedule asks for at the controller's current time.
+
+    State and attributes follow the PLC clock (``nHour``/``Tag5``), not the
+    Home Assistant clock, so they match what the controller actually does
+    even when its clock drifts. ``monday`` .. ``sunday`` hold the 24 hour
+    blocks as 0 (off) / 1-3 (speed), the values the HMI time table shows.
+    Change them with the ``leisure_pools.set_pump_schedule`` service.
+
+    Only the controller's weekday and hour are exposed, not the minute:
+    attributes then change at most hourly, so the recorder is not asked to
+    store a new copy of the 7 x 24 table every minute.
+    """
+
+    _attr_name = "Scheduled Pump Speed"
+    _attr_device_class = SensorDeviceClass.ENUM
+    _attr_options = list(SCHEDULE_SPEED_OPTIONS)
+    _attr_icon = "mdi:calendar-clock"
+
+    def __init__(self, api, entry_id: str) -> None:
+        super().__init__(api, entry_id)
+        self._attr_unique_id = f"{entry_id}_pool_scheduled_pump_speed"
+
+    @property
+    def native_value(self) -> str | None:
+        value = self._api.get_scheduled_speed_value()
+        return SCHEDULE_VALUE_TO_SPEED.get(value) if value is not None else None
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        attributes: dict[str, Any] = {}
+        clock = self._api.get_plc_clock()
+        if clock is not None:
+            weekday, hour, _ = clock
+            attributes["plc_weekday"] = SCHEDULE_DAY_KEYS[weekday]
+            attributes["plc_hour"] = hour
+        next_change = self._api.get_next_schedule_change()
+        if next_change is not None:
+            weekday, hour, value = next_change
+            attributes["next_change"] = f"{SCHEDULE_DAY_KEYS[weekday]} {hour:02d}:00"
+            attributes["next_speed"] = SCHEDULE_VALUE_TO_SPEED.get(value, value)
+        schedule = self._api.get_schedule()
+        attributes["scheduled_hours_per_week"] = sum(1 for row in schedule for value in row if value)
+        for index, key in enumerate(SCHEDULE_DAY_KEYS):
+            attributes[key] = schedule[index]
+        return attributes
 
 
 def _coerce_number(value: Any) -> int | float | None:

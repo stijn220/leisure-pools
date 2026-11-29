@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from homeassistant.components.number import NumberEntity, NumberEntityDescription, NumberMode
 from homeassistant.const import EntityCategory
 
-from .const import DOMAIN, PUMP_SPEED_MAX, PUMP_SPEED_MIN, PUMP_SPEED_TAGS
+from .const import DOMAIN, LIGHT_MAX_ON_TIME_TAG, PUMP_SPEED_MAX, PUMP_SPEED_MIN, PUMP_SPEED_TAGS
 from .entity import LeisurePoolEntity
 
 
@@ -110,6 +110,8 @@ NUMBER_DESCRIPTIONS: tuple[LeisurePoolNumberDescription, ...] = (
         entity_category=EntityCategory.CONFIG,
     ),
     _pct("frost_protection_speed", "Frost Protection Speed", "D1557", icon="mdi:snowflake"),
+    # --- Pool light: switched off automatically after this many minutes ---
+    _duration("light_max_on_time", "Light Max On Time", LIGHT_MAX_ON_TIME_TAG, "min", 999),
     # --- Water chemistry setpoints ---
     _ph("ph_setpoint", "pH Setpoint", "nPresetpH"),
     _mv("redox_setpoint", "Redox Setpoint", "nPresetCl"),

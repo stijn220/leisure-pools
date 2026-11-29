@@ -1,7 +1,7 @@
 from homeassistant.components.switch import SwitchEntity
 from homeassistant.const import EntityCategory
 
-from .const import DOMAIN, LOCK_SWITCH_UNIQUE_ID
+from .const import DOMAIN, LIGHT_OFF_WHEN_COVER_CLOSED_TAG, LOCK_SWITCH_UNIQUE_ID
 from .entity import LeisurePoolEntity
 
 
@@ -40,6 +40,17 @@ async def async_setup_entry(hass, config_entry, async_add_entities):
                 is_bool_tag=True,
                 icon="mdi:flask",
                 entity_category=None,
+            ),
+            # Service option "Verlichting uit bij cover toe": while on, the PLC
+            # refuses to switch the pool light on when the cover is closed.
+            PoolTagSwitch(
+                api=api,
+                entry_id=entry_id,
+                key="lights_off_when_cover_closed",
+                name="Lights Off When Cover Closed",
+                tag_name=LIGHT_OFF_WHEN_COVER_CLOSED_TAG,
+                is_bool_tag=True,
+                icon="mdi:lightbulb-off-outline",
             ),
         ]
     )

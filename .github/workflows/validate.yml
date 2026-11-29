@@ -46,7 +46,7 @@ jobs:
           sys.path.insert(0, ".")
           platforms = ["__init__", "api", "const", "entity", "messages", "config_flow",
                        "light", "cover", "sensor", "binary_sensor", "switch", "button",
-                       "select", "number"]
+                       "select", "number", "services"]
           failed = []
           for name in platforms:
               mod = "custom_components.leisure_pools" + ("" if name == "__init__" else f".{name}")
